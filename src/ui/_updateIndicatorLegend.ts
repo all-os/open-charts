@@ -35,26 +35,52 @@ const TRASH_ICON = `
   </svg>
 `;
 
+const ARROW_UP_ICON = `
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    <path d="m18 15-6-6-6 6"></path>
+  </svg>
+`;
+
+const ARROW_DOWN_ICON = `
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    <path d="m6 9 6 6 6-6"></path>
+  </svg>
+`;
+
 /** 
  * 
- * Tracks containers that already have the delegated settings click handler. 
- * Indicator items are recreated on each update, so the click listener is 
- * bound once per container and reused through event delegation. 
+ * Tracks containers that already have the delegated click handler.
+ * Indicator items are reused between updates, so the click listener is
+ * bound once per container and reused through event delegation.
  * 
  * */
 const _delegationBound = new WeakSet<HTMLElement>();
 
 /**
  * 
- * Binds the series-settings and series-delete click handlers to the
- * indicators container.
+ * Binds the series controls to the indicators container.
  *
  * 1. Skip the container if delegation is already attached.
- * 2. Listen for clicks and resolve the closest settings/delete button.
- * 3. Read the series id from the button's data attribute.
- * 4. Resolve the series and open its settings modal or destroy it.
- * 5. Destroying a series emits a `series:removed` event.
- * 6. The listener is tied to the engine abort signal and is removed when the engine is disposed. 
+ * 2. Listen for clicks and resolve the relevant control.
+ * 3. Read the series id from the control's data attribute.
+ * 4. Resolve the series and open settings, delete it, or move its legend item.
+ * 5. The listener is tied to the engine abort signal and is removed when the engine is disposed.
  * 
  */
 function _bindSettingsDelegation(
@@ -84,6 +110,35 @@ function _bindSettingsDelegation(
         return;
       }
 
+      const moveUpTarget = (event.target as HTMLElement).closest<HTMLElement>(
+        ".chart-indicators-item-move-up",
+      );
+      const moveDownTarget = (event.target as HTMLElement).closest<HTMLElement>(
+        ".chart-indicators-item-move-down",
+      );
+
+      if (moveUpTarget || moveDownTarget) {
+        event.stopPropagation();
+
+        const button = moveUpTarget ?? moveDownTarget;
+        const item = button?.closest<HTMLElement>(".chart-indicators-item");
+        const sibling = moveUpTarget
+          ? item?.previousElementSibling
+          : item?.nextElementSibling;
+
+        if (item && sibling?.classList.contains("chart-indicators-item")) {
+          if (moveUpTarget) {
+            container.insertBefore(item, sibling);
+          } else {
+            container.insertBefore(sibling, item);
+          }
+
+          _updateMoveButtons(container);
+        }
+
+        return;
+      }
+
       const deleteTarget = (event.target as HTMLElement).closest<HTMLElement>(
         ".chart-indicators-item-delete",
       );
@@ -94,13 +149,37 @@ function _bindSettingsDelegation(
         const series = engine._series.get(deleteTarget.dataset.seriesId);
 
         if (series) {
-          // Emits a `series:removed` event to every chart subscriber.
           series.destroy();
+          _updateIndicatorLegend(engine, -1);
         }
       }
     },
     { signal: engine._abortController.signal },
   );
+}
+
+/**
+ * Updates the disabled state of the move controls to reflect the current
+ * visual order of the indicator items.
+ */
+function _updateMoveButtons(container: HTMLElement): void {
+  const items = Array.from(
+    container.querySelectorAll<HTMLElement>(
+      ":scope > .chart-indicators-item",
+    ),
+  );
+
+  items.forEach((item, index) => {
+    const moveUp = item.querySelector<HTMLButtonElement>(
+      ".chart-indicators-item-move-up",
+    );
+    const moveDown = item.querySelector<HTMLButtonElement>(
+      ".chart-indicators-item-move-down",
+    );
+
+    if (moveUp) moveUp.disabled = index === 0;
+    if (moveDown) moveDown.disabled = index === items.length - 1;
+  });
 }
 
 /**
@@ -110,10 +189,10 @@ function _bindSettingsDelegation(
  * 2. Iterate over all registered series.
  * 3. Build the legend values for the current bar using the series definition.
  * 4. Create the legend item if it does not exist.
- * 5. Refresh its content, visibility state, and settings button.
- * 6. Existing legend items are reused when possible. The settings button stores 
+ * 5. Refresh its values and visibility state without replacing the controls.
+ * 6. Existing legend items are reused when possible. The settings button stores
  * the series id so the delegated click handler can resolve the corresponding
- * series and open its settings modal. 
+ * series and open its settings modal.
  * 
  */
 export function _updateIndicatorLegend(
@@ -125,6 +204,22 @@ export function _updateIndicatorLegend(
   if (!container) return;
 
   _bindSettingsDelegation(engine, container);
+
+  const seriesIds = new Set(engine._series.keys());
+  let structureChanged = false;
+
+  container
+    .querySelectorAll<HTMLElement>(
+      ":scope > .chart-indicators-item",
+    )
+    .forEach((item) => {
+      const seriesId = item.dataset.seriesId;
+
+      if (seriesId && !seriesIds.has(seriesId)) {
+        item.remove();
+        structureChanged = true;
+      }
+    });
 
   engine._series.forEach((series: AnyChartSeries) => {
     const { def, enabled, data, values } = series;
@@ -158,41 +253,116 @@ export function _updateIndicatorLegend(
       item.id = id;
       item.className = "chart-indicators-item";
       item.style.cursor = "pointer";
+      item.dataset.seriesId = def.id;
+      item.innerHTML = `
+        <span class="chart-indicators-item-name">
+          ${def.label}
+        </span>
+
+        <span class="chart-indicators-item-legend">
+          ${legendHtml}
+        </span>
+
+        <button
+          type="button"
+          class="chart-indicators-item-move-up"
+          title="Move ${def.label} up"
+          aria-label="Move ${def.label} up"
+          data-series-id="${def.id}"
+        >
+          ${ARROW_UP_ICON}
+        </button>
+
+        <button
+          type="button"
+          class="chart-indicators-item-move-down"
+          title="Move ${def.label} down"
+          aria-label="Move ${def.label} down"
+          data-series-id="${def.id}"
+        >
+          ${ARROW_DOWN_ICON}
+        </button>
+
+        <button
+          type="button"
+          class="chart-indicators-item-settings"
+          title="Configure series"
+          data-series-id="${def.id}"
+        >
+          ${GEAR_ICON}
+        </button>
+
+        <button
+          type="button"
+          class="chart-indicators-item-delete"
+          title="Delete series"
+          data-series-id="${def.id}"
+        >
+          ${TRASH_ICON}
+        </button>
+      `;
 
       item.addEventListener("click", () => {
         // engine.api?.toggleSeries(def.id);
       });
 
       container.appendChild(item);
+      structureChanged = true;
     }
 
-    item.innerHTML = `
-      <span class="chart-indicators-item-name">
-        ${def.label}
-      </span>
+    const legendContainer = item.querySelector<HTMLElement>(
+      ".chart-indicators-item-legend",
+    );
+    const currentLabels =
+      legendContainer?.querySelectorAll<HTMLElement>(
+        ".chart-indicators-item-label",
+      ) ?? [];
+    const currentValues =
+      legendContainer?.querySelectorAll<HTMLElement>(
+        ".chart-indicators-item-value",
+      ) ?? [];
 
-      ${legendHtml}
+    if (legendContainer) {
+      if (
+        currentLabels.length !== legend.length
+        || currentValues.length !== legend.length
+      ) {
+        legendContainer.innerHTML = legendHtml;
+      } else {
+        legend.forEach((value, index) => {
+          const label = currentLabels[index];
+          const currentValue = currentValues[index];
 
-      <button
-        type="button"
-        class="chart-indicators-item-settings"
-        title="Configure series"
-        data-series-id="${def.id}"
-      >
-        ${GEAR_ICON}
-      </button>
+          if (label) label.textContent = `${value.label}:`;
 
-      <button
-        type="button"
-        class="chart-indicators-item-delete"
-        title="Delete series"
-        data-series-id="${def.id}"
-      >
-        ${TRASH_ICON}
-      </button>
-    `;
+          if (currentValue) {
+            currentValue.textContent = `${value.value}`;
+
+            if (value.color) {
+              currentValue.style.color = value.color;
+            } else {
+              currentValue.style.removeProperty("color");
+            }
+          }
+        });
+      }
+    }
 
     item.style.opacity = opacity;
     item.title = title;
+
+    const moveUp = item.querySelector<HTMLButtonElement>(
+      ".chart-indicators-item-move-up",
+    );
+    const moveDown = item.querySelector<HTMLButtonElement>(
+      ".chart-indicators-item-move-down",
+    );
+
+    if (moveUp) moveUp.disabled = !item.previousElementSibling;
+    if (moveDown) moveDown.disabled = !item.nextElementSibling;
   });
+
+  if (structureChanged) {
+    _updateMoveButtons(container);
+  }
 }

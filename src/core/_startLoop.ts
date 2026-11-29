@@ -36,6 +36,13 @@ export function _startLoop(engine: ChartEngine): void {
     // Schedule the next animation frame.
     engine._rafId = requestAnimationFrame(loop);
 
+    // A chart can be initialized while its host is hidden or has no layout
+    // size yet. _resize() leaves panes unset in that case, so wait for the
+    // next resize/show event instead of rendering through an undefined pane.
+    if (!engine.panes.main?.ctx || !engine.panes.scale || !engine.panes.time) {
+      return;
+    }
+
     // Redraw the main chart when its state has changed.
     // The chart skeleton (background, grid and price scale) is always
     // rendered, even before any historical data is available.

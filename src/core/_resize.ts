@@ -74,6 +74,10 @@ function _resizePriceScale(
   engine.pScale.height = scaledHeight;
 
   // Preserve the displayed size in CSS pixels.
+  engine.pScale.style.position = "absolute";
+  engine.pScale.style.top = "0";
+  engine.pScale.style.right = "0";
+  engine.pScale.style.left = "auto";
   engine.pScale.style.width = `${width / dpr}px`;
   engine.pScale.style.height = `${scaledHeight / dpr}px`;
 

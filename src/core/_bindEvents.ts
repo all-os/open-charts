@@ -3,6 +3,11 @@ import { _resize } from "./_resize";
 import { _updateScrollThumb } from "../timeScale/_updateScrollThumb";
 import type { ChartEngine } from "./ChartEngine";
 import { DragMode, HoverArea } from "./types";
+
+function hasChartLayout(engine: ChartEngine): boolean {
+  return Boolean(engine.panes.main && engine.panes.scale && engine.panes.time);
+}
+
 /**
  * Handles mouse movement over the chart area.
  *
@@ -28,7 +33,7 @@ const mousemoveHandler = (
   area: HTMLElement,
 ) => {
   // Ignore mouse interaction until the chart contains data.
-  if (!engine.hasData) return;
+  if (!engine.hasData || !hasChartLayout(engine)) return;
 
   // Convert the mouse position from viewport coordinates
   // into chart-local coordinates.
@@ -238,6 +243,7 @@ export function _bindEvents(engine: ChartEngine) {
       if (engine._pointerClaimed) return;
 
       if (e.button !== 0) return;
+      if (!hasChartLayout(engine)) return;
 
       // Current visible price range.
       const { lo, hi } = engine.core.visiblePriceRange();
@@ -284,6 +290,8 @@ export function _bindEvents(engine: ChartEngine) {
   area.addEventListener(
     "wheel",
     (e: any) => {
+      if (!hasChartLayout(engine)) return;
+
       // Prevent default page scrolling behavior.
       e.preventDefault();
 
@@ -497,6 +505,7 @@ export function _bindEvents(engine: ChartEngine) {
 
       // Ignore movement unless a scrollbar drag is active.
       if (!scrollDragging) return;
+      if (!hasChartLayout(engine)) return;
 
       // Get the current scrollbar track width.
       const scrollbarWidth = scrollbar.offsetWidth;
