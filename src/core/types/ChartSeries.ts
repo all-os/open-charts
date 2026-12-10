@@ -63,12 +63,8 @@ export interface SeriesDefinition<
   layer: "background" | "foreground";
 
   /** Optional price tag color. */
-  priceTagColor?: string;
+  priceTagColor: string;
  
-  width: string,
-
-  height: string,
-
   /** Series parameters. */
   params: TParams;
 
