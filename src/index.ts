@@ -15,6 +15,19 @@
 
 import { ChartEngine } from "./core/ChartEngine";
 
+export type {
+  AnyChartSeries,
+  AnySeriesDefinition,
+  ChartEngine,
+  ChartPanes,
+  LegendItem,
+  MainPane,
+  PriceTag,
+  SeriesDefinition,
+  TimePoint,
+} from "./core/types";
+export type { ChartOptions } from "./core/config";
+
 /**
  * Creates and initializes a new chart instance.
  *
