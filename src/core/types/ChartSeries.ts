@@ -24,10 +24,19 @@ import {
   type ParamDescriptor,
 } from "../../utils/_paramValue";
 
+/**
+ * Represents a time-based data point.
+ * The `time` property stores the numeric timestamp associated with the point.
+ */
 export interface TimePoint {
   time: number;
 }
 
+/**
+ * Represents a generic series definition using `TimePoint`.
+ * The remaining generic parameters are set to `unknown` to allow flexibility
+ * without assuming specific value types.
+ */
 export type AnySeriesDefinition = SeriesDefinition<
   TimePoint,
   unknown,
