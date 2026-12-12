@@ -208,31 +208,23 @@ export class ChartSeries<
    * @returns The series instance.
    */
   public setData(data: readonly TData[]): void {
-    if(!data) return;
-    
-    if (data.length === 0) {
-      return;
-    }
+    if (!data) return;
 
     this.data = [...data];
-
     this.values = this.def.compute(this.data, this.params);
-
-    this.engine.hasData = data.length > 0;
-
-    if (!this.engine.hasData) return;
-
+    const seriesRegistry = this.engine._series;
+    this.engine.hasData = seriesRegistry
+      ? [...seriesRegistry.values()].some((series) => series.data.length > 0)
+      : this.data.length > 0;
     this.interval = this.getInterval();
-
     this.engine.timeScale.resetViewport();
-
+    if (this.engine.hasData) {
+      this.engine.timeScale.scrollToRealTime();
+    }
     this.engine.priceViewport.auto = true;
-
     this.engine.priceScale.updateLayout();
-
-    this.engine.timeScale.scrollToRealTime();
-
     this.engine.dirty = true;
+    this.engine.timeAxisDirty = true;
 
     this.engine.emit({
       type: "series:data",

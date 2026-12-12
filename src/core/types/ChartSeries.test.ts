@@ -80,6 +80,24 @@ function createDefinition(
   };
 }
 
+test("setData([]) clears the series so cursor rewinds cannot leave stale bars", () => {
+  const { engine } = createEngine();
+  const { def } = createDefinition();
+  const series = new ChartSeries(engine, def, {});
+
+  series.setData([
+    { time: 1, value: 10 },
+    { time: 2, value: 20 },
+  ]);
+  expect(engine.hasData).toBe(true);
+
+  series.setData([]);
+
+  expect(series.data).toEqual([]);
+  expect(series.values).toEqual([]);
+  expect(engine.hasData).toBe(false);
+});
+
 test("upsert incrementally appends and trims the retained window", () => {
   const { engine, state } = createEngine();
   const { def, compute, updateIncremental } = createDefinition();
