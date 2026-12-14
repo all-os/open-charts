@@ -124,6 +124,40 @@ test("upsert incrementally appends and trims the retained window", () => {
   expect(state.scrollCalls).toBe(1);
 });
 
+test("appendMany updates a retained window and invalidates the chart once", () => {
+  const { engine, state } = createEngine();
+  const { def, compute, updateIncremental } = createDefinition();
+  const series = new ChartSeries(engine, def, {});
+
+  series.setData([
+    { time: 1, value: 10 },
+    { time: 2, value: 20 },
+  ]);
+  engine.viewEnd = 2;
+  state.scrollCalls = 0;
+  state.thumbCalls = 0;
+  state.emitted.length = 0;
+  updateIncremental.mockClear();
+
+  expect(
+    series.appendMany(
+      [
+        { time: 3, value: 30 },
+        { time: 4, value: 40 },
+      ],
+      { maxDataPoints: 3 },
+    ),
+  ).toBe(true);
+
+  expect(series.data.map((bar) => bar.time)).toEqual([2, 3, 4]);
+  expect(series.values.map((bar) => bar.time)).toEqual([2, 3, 4]);
+  expect(compute).toHaveBeenCalledTimes(1);
+  expect(updateIncremental).toHaveBeenCalledTimes(2);
+  expect(state.scrollCalls).toBe(1);
+  expect(state.thumbCalls).toBe(1);
+  expect(state.emitted).toHaveLength(1);
+});
+
 test("upsert incrementally replaces the latest bar", () => {
   const { engine } = createEngine();
   const { def, compute, updateIncremental } = createDefinition();

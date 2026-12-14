@@ -567,6 +567,123 @@ export class ChartSeries<
   }
 
   /**
+   * Appends an ordered batch of bars with one viewport/layout invalidation.
+   * Out-of-order or duplicate timestamps use the regular upsert path.
+   *
+   * @param bars Bars to append in time order.
+   * @param options Optional bound for the retained data window.
+   * @returns Whether the series changed.
+   */
+  public appendMany(
+    bars: readonly TData[],
+    options: { maxDataPoints?: number } = {},
+  ): boolean {
+    if (!bars || bars.length === 0) return false;
+
+    const maxDataPoints = options.maxDataPoints;
+    if (
+      maxDataPoints !== undefined &&
+      (!Number.isInteger(maxDataPoints) || maxDataPoints < 1)
+    ) {
+      throw new RangeError("maxDataPoints must be a positive integer");
+    }
+
+    const validBars = bars.filter(
+      (bar) => bar && Number.isFinite(bar.time),
+    );
+    if (validBars.length === 0) return false;
+
+    let previousTime = this.data.at(-1)?.time ?? Number.NEGATIVE_INFINITY;
+    let orderedAppend = true;
+    for (const bar of validBars) {
+      if (bar.time <= previousTime) {
+        orderedAppend = false;
+        break;
+      }
+      previousTime = bar.time;
+    }
+
+    if (!orderedAppend) {
+      let changed = false;
+      for (const bar of validBars) {
+        changed = this.upsert(bar, options) || changed;
+      }
+      return changed;
+    }
+
+    const oldLength = this.data.length;
+    const oldViewStart = this.engine.viewStart;
+    const oldViewEnd = this.engine.viewEnd;
+    const wasAtLiveEdge = oldLength === 0 || oldViewEnd >= oldLength;
+    const valuesAliasData =
+      (this.values as unknown) === (this.data as unknown);
+
+    if (valuesAliasData) {
+      this.data.push(...validBars);
+    } else if (this.def.updateIncremental) {
+      for (const bar of validBars) {
+        this.data.push(bar);
+        this.def.updateIncremental(
+          this.data,
+          this.values,
+          true,
+          this.params,
+        );
+      }
+    } else {
+      this.data.push(...validBars);
+      this.values = this.def.compute(this.data, this.params);
+    }
+
+    let trimmed = 0;
+    if (
+      maxDataPoints !== undefined &&
+      this.data.length > maxDataPoints
+    ) {
+      trimmed = this.data.length - maxDataPoints;
+      this.data.splice(0, trimmed);
+      if (!valuesAliasData) this.values.splice(0, trimmed);
+    }
+
+    this.engine.hasData = this.data.length > 0;
+    if (!this.interval && this.data.length >= 2) {
+      this.interval = this.getInterval();
+    }
+
+    if (oldLength === 0) {
+      this.engine.priceViewport.auto = true;
+      this.engine.timeScale.resetViewport();
+    } else if (wasAtLiveEdge) {
+      this.engine.timeScale.scrollToRealTime();
+    } else if (trimmed > 0) {
+      if (oldViewStart >= trimmed) {
+        this.engine.viewStart = oldViewStart - trimmed;
+        this.engine.viewEnd = Math.max(
+          this.engine.viewStart,
+          oldViewEnd - trimmed,
+        );
+      } else {
+        this.engine.viewStart = 0;
+        this.engine.viewEnd = Math.max(0, oldViewEnd - oldViewStart);
+      }
+    }
+
+    this.engine.priceScale.updateLayout();
+    this.engine.timeScale.updateScrollThumb();
+    this.engine.timeAxisDirty = true;
+    this.engine.dirty = true;
+    this.engine.overlayDirty = true;
+    this.engine.emit({
+      type: "series:data",
+      seriesId: this.def.id,
+      source: "update",
+      series: this,
+    });
+
+    return true;
+  }
+
+  /**
    * 
    * Enables or disables the series.
    *
