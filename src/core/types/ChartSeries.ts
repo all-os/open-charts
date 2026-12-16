@@ -431,12 +431,12 @@ export class ChartSeries<
    * fall back to a full compute so dependent values remain correct.
    *
    * @param bar Incoming bar.
-   * @param options Optional bound for the retained data window.
+    * @param options Retention bound and optional live-follow behavior.
    * @returns Whether the series was changed.
    */
   public upsert(
     bar: TData,
-    options: { maxDataPoints?: number } = {},
+    options: { maxDataPoints?: number; followLatest?: boolean } = {},
   ): boolean {
     if (!bar || !Number.isFinite(bar.time)) return false;
 
@@ -451,10 +451,14 @@ export class ChartSeries<
     const maxPoints = maxDataPoints === undefined
       ? undefined
       : Math.floor(maxDataPoints);
+    if (options.followLatest) this.engine.priceViewport.auto = true;
     const oldLength = this.data.length;
     const oldViewStart = this.engine.viewStart;
     const oldViewEnd = this.engine.viewEnd;
-    const wasAtLiveEdge = oldLength === 0 || oldViewEnd >= oldLength;
+    const shouldFollowLatest =
+      options.followLatest === true ||
+      oldLength === 0 ||
+      oldViewEnd >= oldLength;
     const valuesAliasData =
       (this.values as unknown) === (this.data as unknown);
 
@@ -524,7 +528,7 @@ export class ChartSeries<
     if (oldLength === 0) {
       this.engine.priceViewport.auto = true;
       this.engine.timeScale.resetViewport();
-    } else if (wasAtLiveEdge && (isAppend || !exists)) {
+    } else if (shouldFollowLatest && (isAppend || !exists)) {
       this.engine.timeScale.scrollToRealTime();
     } else {
       // Keep the same logical bars in view when an older bar is inserted or
@@ -539,8 +543,8 @@ export class ChartSeries<
           adjustedEnd - trimmed,
         );
       } else {
-        this.engine.viewStart = 0;
-        this.engine.viewEnd = Math.max(0, adjustedEnd - adjustedStart);
+        this.engine.priceViewport.auto = true;
+        this.engine.timeScale.scrollToRealTime();
       }
     }
 
@@ -571,12 +575,12 @@ export class ChartSeries<
    * Out-of-order or duplicate timestamps use the regular upsert path.
    *
    * @param bars Bars to append in time order.
-   * @param options Optional bound for the retained data window.
+   * @param options Retention bound and optional live-follow behavior.
    * @returns Whether the series changed.
    */
   public appendMany(
     bars: readonly TData[],
-    options: { maxDataPoints?: number } = {},
+    options: { maxDataPoints?: number; followLatest?: boolean } = {},
   ): boolean {
     if (!bars || bars.length === 0) return false;
 
@@ -587,6 +591,7 @@ export class ChartSeries<
     ) {
       throw new RangeError("maxDataPoints must be a positive integer");
     }
+    if (options.followLatest) this.engine.priceViewport.auto = true;
 
     const validBars = bars.filter(
       (bar) => bar && Number.isFinite(bar.time),
@@ -614,7 +619,10 @@ export class ChartSeries<
     const oldLength = this.data.length;
     const oldViewStart = this.engine.viewStart;
     const oldViewEnd = this.engine.viewEnd;
-    const wasAtLiveEdge = oldLength === 0 || oldViewEnd >= oldLength;
+    const shouldFollowLatest =
+      options.followLatest === true ||
+      oldLength === 0 ||
+      oldViewEnd >= oldLength;
     const valuesAliasData =
       (this.values as unknown) === (this.data as unknown);
 
@@ -653,7 +661,7 @@ export class ChartSeries<
     if (oldLength === 0) {
       this.engine.priceViewport.auto = true;
       this.engine.timeScale.resetViewport();
-    } else if (wasAtLiveEdge) {
+    } else if (shouldFollowLatest) {
       this.engine.timeScale.scrollToRealTime();
     } else if (trimmed > 0) {
       if (oldViewStart >= trimmed) {
@@ -663,8 +671,8 @@ export class ChartSeries<
           oldViewEnd - trimmed,
         );
       } else {
-        this.engine.viewStart = 0;
-        this.engine.viewEnd = Math.max(0, oldViewEnd - oldViewStart);
+        this.engine.priceViewport.auto = true;
+        this.engine.timeScale.scrollToRealTime();
       }
     }
 

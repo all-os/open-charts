@@ -1,4 +1,5 @@
 import type { ChartEngine } from "../core/ChartEngine";
+import { _effectiveRightPadBars } from "./_effectiveRightPadBars";
 
 /**
  * Scrolls the viewport to the latest available bar.
@@ -17,9 +18,9 @@ export function _scrollToRealTime(engine: ChartEngine): void {
     1,
     Math.floor(engine.chartW / engine.barWidth),
   );
+  const rightPadBars = _effectiveRightPadBars(engine, capacity);
 
-  const logicalBars =
-    engine.data.length + engine.rightPadBars;
+  const logicalBars = engine.data.length + rightPadBars;
 
   engine.viewEnd = logicalBars;
   engine.viewStart = Math.max(

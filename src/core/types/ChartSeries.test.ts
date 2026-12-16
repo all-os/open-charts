@@ -158,6 +158,67 @@ test("appendMany updates a retained window and invalidates the chart once", () =
   expect(state.emitted).toHaveLength(1);
 });
 
+test("appendMany follows the latest bar when live follow is requested", () => {
+  const { engine, state } = createEngine();
+  const { def } = createDefinition();
+  const series = new ChartSeries(engine, def, {});
+
+  series.setData([
+    { time: 1, value: 10 },
+    { time: 2, value: 20 },
+    { time: 3, value: 30 },
+    { time: 4, value: 40 },
+  ]);
+  engine.viewStart = 0;
+  engine.viewEnd = 2;
+  engine.priceViewport.auto = false;
+  state.scrollCalls = 0;
+
+  series.appendMany(
+    [
+      { time: 5, value: 50 },
+      { time: 6, value: 60 },
+    ],
+    { followLatest: true },
+  );
+
+  expect(state.scrollCalls).toBe(1);
+  expect(engine.priceViewport.auto).toBe(true);
+});
+
+test("appendMany follows latest when trimming would evict the visible range", () => {
+  const { engine, state } = createEngine();
+  const { def } = createDefinition();
+  const series = new ChartSeries(engine, def, {});
+
+  series.setData([
+    { time: 1, value: 10 },
+    { time: 2, value: 20 },
+    { time: 3, value: 30 },
+    { time: 4, value: 40 },
+    { time: 5, value: 50 },
+    { time: 6, value: 60 },
+  ]);
+  engine.viewStart = 1;
+  engine.viewEnd = 3;
+  engine.priceViewport.auto = false;
+  state.scrollCalls = 0;
+
+  series.appendMany(
+    [
+      { time: 7, value: 70 },
+      { time: 8, value: 80 },
+      { time: 9, value: 90 },
+      { time: 10, value: 100 },
+    ],
+    { maxDataPoints: 6 },
+  );
+
+  expect(series.data.map((bar) => bar.time)).toEqual([5, 6, 7, 8, 9, 10]);
+  expect(state.scrollCalls).toBe(1);
+  expect(engine.priceViewport.auto).toBe(true);
+});
+
 test("upsert incrementally replaces the latest bar", () => {
   const { engine } = createEngine();
   const { def, compute, updateIncremental } = createDefinition();

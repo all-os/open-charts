@@ -1,4 +1,5 @@
 import type { ChartEngine } from "../core/ChartEngine";
+import { _effectiveRightPadBars } from "./_effectiveRightPadBars";
 
 /**
  * Resets the viewport to the default position.
@@ -22,7 +23,14 @@ export function _resetViewport(engine: ChartEngine): void {
   }
 
   // Position the viewport at the logical end of the dataset.
-  engine.viewEnd = data.length + engine.rightPadBars;
+  const capacity = Math.max(
+    1,
+    Math.floor(engine.chartW / engine.barWidth),
+  );
+  const logicalBars =
+    data.length + _effectiveRightPadBars(engine, capacity);
+  engine.viewEnd = logicalBars;
+  engine.viewStart = Math.max(0, logicalBars - capacity);
 
   // Clamp the viewport to the current chart capacity.
   engine.timeScale.clampView();

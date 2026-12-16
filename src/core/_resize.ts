@@ -105,6 +105,8 @@ function _resizePriceScale(
  * @param engine Chart engine.
  */
 export function _resize(engine: ChartEngine): void {
+  const wasAtLiveEdge =
+    !engine.hasData || engine.viewEnd >= engine.data.length;
   const mainRect: DOMRect = engine.paneMainEl.getBoundingClientRect();
   if (mainRect.width <= 0 || mainRect.height <= 0) {
     return;
@@ -157,8 +159,12 @@ export function _resize(engine: ChartEngine): void {
     h: timeRect.height,
   };
 
-  // Keep the current viewport valid after the resize.
-  engine.timeScale.clampView();
+  // Keep a live viewport pinned to the latest bar as its capacity changes.
+  if (engine.hasData && wasAtLiveEdge) {
+    engine.timeScale.scrollToRealTime();
+  } else {
+    engine.timeScale.clampView();
+  }
 
   // Synchronize the scrollbar with the new viewport.
   engine.timeScale.updateScrollThumb();
